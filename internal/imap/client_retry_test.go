@@ -3,6 +3,7 @@ package imap
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -199,6 +200,64 @@ func TestRetry_ContextCancelledDuringBackoff(t *testing.T) {
 
 	if attempts != 1 {
 		t.Errorf("expected 1 attempt before context cancel, got %d", attempts)
+	}
+}
+
+
+func TestRetryRead_StaleSocketInvalidatesPooledConnection(t *testing.T) {
+	t.Parallel()
+
+	c := newTestClient(time.Second)
+	c.conn = &mockConnector{}
+	c.retryCfg.MaxRetries = 0
+
+	err := c.retryReadOp(t.Context(), func() error {
+		return io.EOF
+	})
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("expected EOF, got %v", err)
+	}
+	if !c.connInvalid.Load() {
+		t.Fatal("stale connection was not marked for reconnection")
+	}
+}
+
+func TestRetryRead_ProtocolErrorDoesNotInvalidateConnection(t *testing.T) {
+	t.Parallel()
+
+	c := newTestClient(time.Second)
+	c.conn = &mockConnector{}
+	c.retryCfg.MaxRetries = 0
+
+	err := c.retryReadOp(t.Context(), func() error {
+		return errAuthFailed
+	})
+	if !errors.Is(err, errAuthFailed) {
+		t.Fatalf("expected auth error, got %v", err)
+	}
+	if c.connInvalid.Load() {
+		t.Fatal("protocol error should not invalidate the socket")
+	}
+}
+
+func TestRetryWrite_StaleSocketDoesNotRepeatMutation(t *testing.T) {
+	t.Parallel()
+
+	c := newTestClient(time.Second)
+	c.conn = &mockConnector{}
+	var attempts int
+	err := c.retryOp(t.Context(), func() error {
+		attempts++
+		return io.EOF
+	})
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("expected EOF, got %v", err)
+	}
+	if attempts != 1 {
+		t.Fatalf("mutation attempted %d times; want exactly one", attempts)
+	}
+	if !c.connInvalid.Load() {
+		t.Fatal("failed socket must reconnect before the next request")
 	}
 }
 
