@@ -43,7 +43,7 @@ func (c *Client) GetAttachments(
 ) ([]models.AttachmentInfo, error) {
 	var attachments []models.AttachmentInfo
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
@@ -89,7 +89,7 @@ func (c *Client) GetMessage(
 ) (*models.Email, error) {
 	var email *models.Email
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
@@ -129,7 +129,7 @@ func (c *Client) ListMessages(
 ) ([]models.Email, error) {
 	var emails []models.Email
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
@@ -182,7 +182,7 @@ func (c *Client) ListUnread(
 ) ([]models.Email, error) {
 	var emails []models.Email
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
@@ -239,7 +239,7 @@ func (c *Client) Search(
 ) ([]models.Email, error) {
 	var emails []models.Email
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
@@ -292,7 +292,7 @@ func (c *Client) SearchByMessageID(
 ) ([]models.Email, error) {
 	var emails []models.Email
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
@@ -356,7 +356,7 @@ func (c *Client) fetchAttachmentBody(
 ) ([]byte, error) {
 	var data []byte
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
