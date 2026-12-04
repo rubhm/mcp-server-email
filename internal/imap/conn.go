@@ -218,12 +218,15 @@ func (c *Client) retryWithReconnect(ctx context.Context, op func() error, retryR
 
 		err := c.withTimeout(ctx, op)
 		if isBrokenIMAPConnection(err) {
-			// The next retry (or next tool call) must open a new socket.
-			// The failed operation has finished, so closing the old socket
-			// cannot interrupt an in-flight IMAP command.
-			c.connInvalid.Store(true)
-			c.log().Warn("IMAP transport failed; reconnect required",
-				slog.String("component", "imap"))
+			// Only invalidate a real pooled connection. Some unit tests
+			// exercise retry behavior without attaching a Connector.
+			c.mu.Lock()
+			hasConn := c.conn != nil
+			c.mu.Unlock()
+			if hasConn {
+				c.connInvalid.Store(true)
+				c.log().Warn("IMAP transport failed; reconnect required")
+			}
 		}
 
 		return err
