@@ -3,14 +3,14 @@ package imap
 import (
 	"context"
 	"crypto/tls"
-	"io"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
+	"strconv"
 	"strings"
 	"syscall"
-	"strconv"
 	"time"
 
 	"github.com/boutquin/mcp-server-email/internal/config"
@@ -186,6 +186,7 @@ func isBrokenIMAPConnection(err error) bool {
 	}
 
 	msg := strings.ToLower(err.Error())
+
 	return strings.Contains(msg, "connection reset") ||
 		strings.Contains(msg, "broken pipe") ||
 		strings.Contains(msg, "use of closed network connection") ||
@@ -221,7 +222,7 @@ func (c *Client) retryWithReconnect(ctx context.Context, op func() error, retryR
 			// Only invalidate a real pooled connection. Some unit tests
 			// exercise retry behavior without attaching a Connector.
 			c.mu.Lock()
-			hasConn := c.conn != nil
+			hasConn := c.conn != nil && c.rawConn != nil
 			c.mu.Unlock()
 			if hasConn {
 				c.connInvalid.Store(true)
