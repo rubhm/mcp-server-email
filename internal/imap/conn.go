@@ -224,6 +224,7 @@ func (c *Client) retryWithReconnect(ctx context.Context, op func() error, retryR
 			c.mu.Lock()
 			hasConn := c.conn != nil && c.rawConn != nil
 			c.mu.Unlock()
+
 			if hasConn {
 				c.connInvalid.Store(true)
 				c.log().Warn("IMAP transport failed; reconnect required")
