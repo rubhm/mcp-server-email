@@ -194,9 +194,21 @@ func isBrokenIMAPConnection(err error) bool {
 		strings.Contains(msg, "connection is nil")
 }
 
-//nolint:wrapcheck // retryOp is a thin delegation; callers wrap the error with operation context.
+// retryReadOp also retries EOF/closed-socket failures, which are safe for
+// read-only IMAP operations but potentially ambiguous for mutations.
+func (c *Client) retryReadOp(ctx context.Context, op func() error) error {
+	return c.retryWithReconnect(ctx, op, true)
+}
+
 func (c *Client) retryOp(ctx context.Context, op func() error) error {
-	return retry.WithRetry(ctx, c.retryCfg, c.limiter, retry.IsRetryable, func() error {
+	return c.retryWithReconnect(ctx, op, false)
+}
+
+//nolint:wrapcheck // operation errors are wrapped by callers.
+func (c *Client) retryWithReconnect(ctx context.Context, op func() error, retryReadDisconnect bool) error {
+	return retry.WithRetry(ctx, c.retryCfg, c.limiter, func(err error) bool {
+		return retry.IsRetryable(err) || (retryReadDisconnect && isBrokenIMAPConnection(err))
+	}, func() error {
 		if c.connInvalid.Load() {
 			err := c.reconnect(ctx)
 			if err != nil {
