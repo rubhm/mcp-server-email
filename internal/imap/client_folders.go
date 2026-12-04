@@ -31,7 +31,7 @@ func (c *Client) CreateFolder(ctx context.Context, name string) error {
 func (c *Client) ListFolders(ctx context.Context) ([]models.Folder, error) {
 	var folders []models.Folder
 
-	err := c.retryOp(ctx, func() error {
+	err := c.retryReadOp(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 
