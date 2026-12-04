@@ -3,9 +3,13 @@ package imap
 import (
 	"context"
 	"crypto/tls"
+	"io"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"strings"
+	"syscall"
 	"strconv"
 	"time"
 
@@ -162,6 +166,34 @@ func (c *Client) reconnect(ctx context.Context) error {
 // called before retrying the operation. If reconnect itself fails, it's wrapped as a
 // PermanentError to abort the retry loop immediately — no point retrying if we can't connect.
 //
+// isBrokenIMAPConnection reports transport failures, not normal IMAP protocol
+// errors. Only these failures invalidate the pooled socket. The existing retry
+// policy still decides whether an operation may be retried.
+func isBrokenIMAPConnection(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) {
+		return true
+	}
+
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "use of closed network connection") ||
+		strings.Contains(msg, "connection closed") ||
+		strings.Contains(msg, "server closed the connection") ||
+		strings.Contains(msg, "connection is nil")
+}
+
 //nolint:wrapcheck // retryOp is a thin delegation; callers wrap the error with operation context.
 func (c *Client) retryOp(ctx context.Context, op func() error) error {
 	return retry.WithRetry(ctx, c.retryCfg, c.limiter, retry.IsRetryable, func() error {
@@ -172,7 +204,17 @@ func (c *Client) retryOp(ctx context.Context, op func() error) error {
 			}
 		}
 
-		return c.withTimeout(ctx, op)
+		err := c.withTimeout(ctx, op)
+		if isBrokenIMAPConnection(err) {
+			// The next retry (or next tool call) must open a new socket.
+			// The failed operation has finished, so closing the old socket
+			// cannot interrupt an in-flight IMAP command.
+			c.connInvalid.Store(true)
+			c.log().Warn("IMAP transport failed; reconnect required",
+				slog.String("component", "imap"))
+		}
+
+		return err
 	})
 }
 
